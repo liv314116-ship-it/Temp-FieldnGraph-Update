@@ -260,3 +260,7 @@ class TempGraphDataType(
                 contentDescription = "Graphique température",
                 modifier = GlanceModifier.fillMaxSize()
             )
+       }
+        emitter.updateView(result.remoteViews)
+    }
+}
