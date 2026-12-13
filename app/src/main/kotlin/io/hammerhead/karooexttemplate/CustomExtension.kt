@@ -1,5 +1,6 @@
 package io.hammerhead.karooexttemplate
 
+import androidx.glance.layout.ContentScale
 import android.content.Context
 import android.graphics.*
 import androidx.compose.ui.graphics.Color
@@ -157,8 +158,8 @@ class CorrectedTempDataType(
             }
         }
 
-        val width = config.viewSize.first.coerceAtLeast(100)
-        val height = config.viewSize.second.coerceAtLeast(40)
+        val width = (config.viewSize.first * 2).coerceAtLeast(240)
+        val height = (config.viewSize.second * 2).coerceAtLeast(80)
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
 
         val renderKey = "$formattedValue|$bgColor|$textColor|$width|$height"
@@ -178,7 +179,7 @@ class CorrectedTempDataType(
                 color = bgColor
                 style = Paint.Style.FILL
             }
-            val verticalMargin = height * 0.10f
+            val verticalMargin = height * 0.08f
             val cornerRadius = height * 0.12f
             canvas.drawRoundRect(
                 0f,
@@ -192,9 +193,10 @@ class CorrectedTempDataType(
         }
 
         textPaint.color = textColor
-        textPaint.textSize = height * 0.68f
+        textPaint.letterSpacing = -0.04f
+        textPaint.textSize = height * 0.80f
 
-        val maxTextWidth = width * 0.94f
+        val maxTextWidth = width * 0.96f
         val measured = textPaint.measureText(formattedValue)
         if (measured > maxTextWidth && measured > 0f) {
             textPaint.textSize *= (maxTextWidth / measured)
@@ -208,12 +210,12 @@ class CorrectedTempDataType(
             Image(
                 provider = ImageProvider(bitmap),
                 contentDescription = formattedValue,
+                contentScale = ContentScale.FillBounds,
                 modifier = GlanceModifier.fillMaxSize()
             )
         }
         emitter.updateView(result.remoteViews)
-    }
-}
+
 
 class TempGraphDataType(
     private val karooSystem: KarooSystemService,
