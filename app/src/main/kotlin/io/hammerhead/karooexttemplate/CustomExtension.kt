@@ -20,8 +20,8 @@ import androidx.glance.unit.ColorProvider
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.extension.KarooExtension
-import io.hammerhead.karooext.internal.ViewEmitter
 import io.hammerhead.karooext.internal.Emitter
+import io.hammerhead.karooext.internal.ViewEmitter
 import io.hammerhead.karooext.models.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
@@ -50,7 +50,7 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
         super.onDestroy()
     }
 
-      override fun startFit(emitter: Emitter<FitEffect>) {
+    override fun startFit(emitter: Emitter<FitEffect>) {
         val job = CoroutineScope(Dispatchers.IO).launch {
             karooSystem.tempFlow().collect { raw ->
                 val corrected = raw + PrefsManager.getOffset(applicationContext)
@@ -154,7 +154,7 @@ class CorrectedTempDataType(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "TEMPÉRATURE",
+                    text = "TEMP.",
                     style = TextStyle(
                         color = ColorProvider(labelColor),
                         fontSize = 10.sp,
@@ -175,7 +175,6 @@ class CorrectedTempDataType(
         }
         emitter.updateView(result.remoteViews)
     }
-
 }
 
 class TempGraphDataType(
@@ -261,7 +260,3 @@ class TempGraphDataType(
                 contentDescription = "Graphique température",
                 modifier = GlanceModifier.fillMaxSize()
             )
-        }
-        emitter.updateView(result.remoteViews)
-    }
-}
