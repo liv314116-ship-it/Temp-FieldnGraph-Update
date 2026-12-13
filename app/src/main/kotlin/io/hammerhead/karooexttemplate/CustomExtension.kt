@@ -103,9 +103,18 @@ class CorrectedTempDataType(
     extension: String
 ) : DataTypeImpl(extension, "corrected_temp") {
 
+    private var cachedBitmap: Bitmap? = null
+    private var cachedCanvas: Canvas? = null
+    private var lastRenderKey: String? = null
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         val glance = GlanceRemoteViews()
+        lastRenderKey = null
         val job = CoroutineScope(Dispatchers.Main).launch {
             renderView(context, PrefsManager.tempHistory.lastOrNull(), config, glance, emitter)
             karooSystem.tempFlow().collect { rawTemp ->
@@ -132,43 +141,57 @@ class CorrectedTempDataType(
         val lowT = PrefsManager.getLowThreshold(ctx)
         val highT = PrefsManager.getHighThreshold(ctx)
 
-        var bgColor = Color.Transparent
-        var textColor = if (isNight) Color.White else Color.Black
+        var bgColor = android.graphics.Color.TRANSPARENT
+        var textColor = if (isNight) android.graphics.Color.WHITE else android.graphics.Color.BLACK
 
         if (colorEnabled && temp != null) {
             when {
                 temp < lowT -> {
-                    if (isNight) textColor = Color(0xFF4FC3F7)
-                    else bgColor = Color(0x402196F3)
+                    if (isNight) textColor = android.graphics.Color.parseColor("#4FC3F7")
+                    else bgColor = android.graphics.Color.parseColor("#402196F3")
                 }
                 temp > highT -> {
-                    if (isNight) textColor = Color(0xFFFF6E6E)
-                    else bgColor = Color(0x40F44336)
+                    if (isNight) textColor = android.graphics.Color.parseColor("#FF6E6E")
+                    else bgColor = android.graphics.Color.parseColor("#40F44336")
                 }
             }
         }
 
+        val width = config.viewSize.first.coerceAtLeast(100)
+        val height = config.viewSize.second.coerceAtLeast(40)
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
-        val valueFontSize = if (config.viewSize.second < 110) 26.sp else 34.sp
+
+        val renderKey = "$formattedValue|$bgColor|$textColor|$width|$height"
+        if (renderKey == lastRenderKey) return
+        lastRenderKey = renderKey
+
+        val bitmap = cachedBitmap?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                cachedBitmap = it
+                cachedCanvas = Canvas(it)
+            }
+        val canvas = cachedCanvas ?: Canvas(bitmap).also { cachedCanvas = it }
+        bitmap.eraseColor(bgColor)
+
+        textPaint.color = textColor
+        textPaint.textSize = height * 0.72f
+
+        val maxTextWidth = width * 0.92f
+        val measured = textPaint.measureText(formattedValue)
+        if (measured > maxTextWidth && measured > 0f) {
+            textPaint.textSize *= (maxTextWidth / measured)
+        }
+
+        val fm = textPaint.fontMetrics
+        val centerY = (height / 2f) - ((fm.ascent + fm.descent) / 2f)
+        canvas.drawText(formattedValue, width / 2f, centerY, textPaint)
 
         val result = glance.compose(ctx, DpSize.Unspecified) {
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .background(bgColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = formattedValue,
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    style = TextStyle(
-                        color = ColorProvider(textColor),
-                        fontSize = valueFontSize,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                )
-            }
+            Image(
+                provider = ImageProvider(bitmap),
+                contentDescription = formattedValue,
+                modifier = GlanceModifier.fillMaxSize()
+            )
         }
         emitter.updateView(result.remoteViews)
     }
