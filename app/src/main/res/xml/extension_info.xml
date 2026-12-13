@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ExtensionInfo
-    displayName="@string/extension_name"
-    icon="@drawable/ic_launcher_foreground"
-    id="template-id"
+    id="karoo_temp_offset"
+    displayName="Température Corrigée"
+    icon="@mipmap/ic_launcher"
     scansDevices="false">
-    <!-- DataType ... -->
+
+    <DataType
+        typeId="corrected_temp"
+        displayName="Température (Corr.)"
+        description="Température interne avec décalage et couleurs"
+        graphical="true" />
+
+    <DataType
+        typeId="temp_history_graph"
+        displayName="Historique Temp."
+        description="Graphique de température et Min/Max"
+        graphical="true" />
 </ExtensionInfo>
