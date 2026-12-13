@@ -3,7 +3,8 @@
     id="karoo_temp_offset"
     displayName="Température Corrigée"
     icon="@mipmap/ic_launcher"
-    scansDevices="false">
+    scansDevices="false"
+    fitFile="true">
 
     <DataType
         typeId="corrected_temp"
