@@ -134,7 +134,6 @@ class CorrectedTempDataType(
 
         var bgColor = Color.Transparent
         var textColor = if (isNight) Color.White else Color.Black
-        val labelColor = if (isNight) Color(0xFFAAAAAA) else Color(0xFF555555)
 
         if (colorEnabled && temp != null) {
             when {
@@ -150,27 +149,15 @@ class CorrectedTempDataType(
         }
 
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
-        val valueFontSize = if (config.viewSize.second < 110) 20.sp else 26.sp
+        val valueFontSize = if (config.viewSize.second < 110) 26.sp else 34.sp
 
         val result = glance.compose(ctx, DpSize.Unspecified) {
-            Column(
+            Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(bgColor)
-                    .padding(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalAlignment = Alignment.CenterVertically
+                    .background(bgColor),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "TEMP.",
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    style = TextStyle(
-                        color = ColorProvider(labelColor),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                )
                 Text(
                     text = formattedValue,
                     modifier = GlanceModifier.fillMaxWidth(),
@@ -185,7 +172,7 @@ class CorrectedTempDataType(
         }
         emitter.updateView(result.remoteViews)
     }
-}
+
 
 class TempGraphDataType(
     private val karooSystem: KarooSystemService,
