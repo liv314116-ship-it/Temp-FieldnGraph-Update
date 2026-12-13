@@ -8,7 +8,7 @@
 
     <DataType
         typeId="corrected_temp"
-        displayName="Température (Corr.)"
+        displayName="Temp°"
         description="Température interne avec décalage et couleurs"
         graphical="true" />
 
