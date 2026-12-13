@@ -40,4 +40,6 @@ dependencies {
     implementation(libs.bundles.androidx.lifeycle)
     implementation(libs.androidx.activity.compose)
     implementation(libs.bundles.compose.ui)
+    implementation("io.hammerhead:karoo-ext:1.1.8")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
 }
