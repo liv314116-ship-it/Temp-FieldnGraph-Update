@@ -50,7 +50,7 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
         super.onDestroy()
     }
 
-    override fun startFit(emitter: FitEffect) {
+      override fun startFit(emitter: Emitter<FitEffect>) {
         val job = CoroutineScope(Dispatchers.IO).launch {
             karooSystem.tempFlow().collect { raw ->
                 val corrected = raw + PrefsManager.getOffset(applicationContext)
