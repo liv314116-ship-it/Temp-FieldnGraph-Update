@@ -15,6 +15,7 @@ import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import io.hammerhead.karooext.KarooSystemService
@@ -74,17 +75,27 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
 }
 
 fun KarooSystemService.tempFlow(): Flow<Float> = callbackFlow {
-    val consumerId = addConsumer(OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)) { event: OnStreamState ->
-        val raw = (event.state as? StreamState.Streaming)
-            ?.dataPoint
-            ?.values
-            ?.get(DataType.Field.SINGLE)
-            ?.toFloat()
-        if (raw != null) {
-            trySend(raw)
+    var consumerId: String? = null
+    val waitJob = launch {
+        while (!connected) {
+            delay(250)
+        }
+        consumerId = addConsumer(
+            OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)
+        ) { event: OnStreamState ->
+            val streaming = event.state as? StreamState.Streaming ?: return@addConsumer
+            val dp = streaming.dataPoint
+            val raw = (dp.singleValue ?: dp.values[DataType.Field.SINGLE] ?: dp.values.values.firstOrNull())
+                ?.toFloat()
+            if (raw != null && !raw.isNaN()) {
+                trySend(raw)
+            }
         }
     }
-    awaitClose { removeConsumer(consumerId) }
+    awaitClose {
+        waitJob.cancel()
+        consumerId?.let { removeConsumer(it) }
+    }
 }
 
 class CorrectedTempDataType(
@@ -96,7 +107,7 @@ class CorrectedTempDataType(
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         val glance = GlanceRemoteViews()
         val job = CoroutineScope(Dispatchers.Main).launch {
-            renderView(context, null, config, glance, emitter)
+            renderView(context, PrefsManager.tempHistory.lastOrNull(), config, glance, emitter)
             karooSystem.tempFlow().collect { rawTemp ->
                 val offset = PrefsManager.getOffset(context)
                 val displayTemp = PrefsManager.addReading(rawTemp, offset)
@@ -139,37 +150,36 @@ class CorrectedTempDataType(
         }
 
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
-        val density = ctx.resources.displayMetrics.density
-        val boxWidth = (config.viewSize.first / density).dp
-        val boxHeight = (config.viewSize.second / density).dp
-        val valueFontSize = if (boxHeight < 70.dp) 24.sp else 32.sp
+        val valueFontSize = if (config.viewSize.second < 110) 20.sp else 26.sp
 
-        val result = glance.compose(ctx, DpSize(boxWidth, boxHeight)) {
+        val result = glance.compose(ctx, DpSize.Unspecified) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(bgColor)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "TEMP.",
+                    modifier = GlanceModifier.fillMaxWidth(),
                     style = TextStyle(
                         color = ColorProvider(labelColor),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                 )
                 Text(
                     text = formattedValue,
+                    modifier = GlanceModifier.fillMaxWidth(),
                     style = TextStyle(
                         color = ColorProvider(textColor),
                         fontSize = valueFontSize,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
                 )
             }
         }
@@ -186,7 +196,7 @@ class TempGraphDataType(
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         val glance = GlanceRemoteViews()
         val job = CoroutineScope(Dispatchers.Main).launch {
-            renderGraph(context, null, config, glance, emitter)
+            renderGraph(context, PrefsManager.tempHistory.lastOrNull(), config, glance, emitter)
             karooSystem.tempFlow().collect { rawTemp ->
                 val offset = PrefsManager.getOffset(context)
                 val displayTemp = PrefsManager.addReading(rawTemp, offset)
@@ -249,18 +259,17 @@ class TempGraphDataType(
                 val curStr = String.format(Locale.US, "%.1f°", it)
                 val tw = textPaint.measureText(curStr)
                 canvas.drawText(curStr, width - tw - 8f, 24f, textPaint)
-            }
-        } else {
-            canvas.drawText("En attente de données...", 12f, height / 2f, textPaint)
-        }
-
-        val result = glance.compose(ctx, DpSize.Unspecified) {
-            Image(
-                provider = ImageProvider(bitmap),
-                contentDescription = "Graphique température",
-                modifier = GlanceModifier.fillMaxSize()
-            )
-       }
-        emitter.updateView(result.remoteViews)
-    }
+}
+} else {
+canvas.drawText("En attente de données...", 12f, height / 2f, textPaint)
+}
+val result = glance.compose(ctx, DpSize.Unspecified) {
+Image(
+provider = ImageProvider(bitmap),
+contentDescription = "Graphique température",
+modifier = GlanceModifier.fillMaxSize()
+)
+}
+emitter.updateView(result.remoteViews)
+}
 }
