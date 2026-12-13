@@ -215,7 +215,8 @@ class CorrectedTempDataType(
             )
         }
         emitter.updateView(result.remoteViews)
-
+    }
+}
 
 class TempGraphDataType(
     private val karooSystem: KarooSystemService,
