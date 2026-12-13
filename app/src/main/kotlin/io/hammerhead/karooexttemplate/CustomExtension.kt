@@ -139,13 +139,17 @@ class CorrectedTempDataType(
         }
 
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
+        val density = ctx.resources.displayMetrics.density
+        val boxWidth = (config.viewSize.first / density).dp
+        val boxHeight = (config.viewSize.second / density).dp
+        val valueFontSize = if (boxHeight < 70.dp) 24.sp else 32.sp
 
-        val result = glance.compose(ctx, DpSize.Unspecified) {
+        val result = glance.compose(ctx, DpSize(boxWidth, boxHeight)) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .background(bgColor)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -153,23 +157,25 @@ class CorrectedTempDataType(
                     text = "TEMPÉRATURE",
                     style = TextStyle(
                         color = ColorProvider(labelColor),
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
-                    )
+                    ),
+                    maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
                     text = formattedValue,
                     style = TextStyle(
                         color = ColorProvider(textColor),
-                        fontSize = (config.textSize * 0.95f).sp,
+                        fontSize = valueFontSize,
                         fontWeight = FontWeight.Bold
-                    )
+                    ),
+                    maxLines = 1
                 )
             }
         }
         emitter.updateView(result.remoteViews)
     }
+
 }
 
 class TempGraphDataType(
