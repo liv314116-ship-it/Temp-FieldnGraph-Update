@@ -158,8 +158,8 @@ class CorrectedTempDataType(
             }
         }
 
-        val width = (config.viewSize.first * 2).coerceAtLeast(240)
-        val height = (config.viewSize.second * 2).coerceAtLeast(80)
+        val width = 360
+        val height = 140
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
 
         val renderKey = "$formattedValue|$bgColor|$textColor|$width|$height"
@@ -210,7 +210,7 @@ class CorrectedTempDataType(
             Image(
                 provider = ImageProvider(bitmap),
                 contentDescription = formattedValue,
-                contentScale = ContentScale.FillBounds,
+                contentScale = ContentScale.Fit,
                 modifier = GlanceModifier.fillMaxSize()
             )
         }
