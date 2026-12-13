@@ -21,6 +21,7 @@ import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.internal.ViewEmitter
+import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
