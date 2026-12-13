@@ -1,7 +1,9 @@
 package io.hammerhead.karooexttemplate
 
+import android.content.Context
 import android.graphics.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
@@ -16,19 +18,29 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import io.hammerhead.karooext.KarooSystemService
+import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.internal.ViewEmitter
 import io.hammerhead.karooext.models.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import java.util.Locale
 
 class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
 
-    private lateinit var karooSystem: KarooSystemService
+    private val karooSystem by lazy { KarooSystemService(applicationContext) }
+
+    override val types: List<DataTypeImpl> by lazy {
+        listOf(
+            CorrectedTempDataType(karooSystem, extension),
+            TempGraphDataType(karooSystem, extension)
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
-        karooSystem = KarooSystemService(applicationContext)
         karooSystem.connect()
     }
 
@@ -39,51 +51,68 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
 
     override fun startFit(emitter: FitEffect) {
         val job = CoroutineScope(Dispatchers.IO).launch {
-            karooSystem.streamDataFlow(DataType.Type.TEMPERATURE)
-                .collect { state ->
-                    if (state is StreamState.Streaming) {
-                        val raw = state.dataPoint.singleValue?.toFloat() ?: return@collect
-                        val corrected = raw + PrefsManager.getOffset(applicationContext)
-                        emitter.onNext(
-                            WriteToRecordMesg(
-                                FieldValue(
-                                    DeveloperField(
-                                        fieldDefinitionNumber = 0,
-                                        fitBaseTypeId = 136,
-                                        fieldName = "Température Corrigée",
-                                        units = "°C"
-                                    ),
-                                    corrected.toDouble()
-                                )
-                            )
+            karooSystem.tempFlow().collect { raw ->
+                val corrected = raw + PrefsManager.getOffset(applicationContext)
+                emitter.onNext(
+                    WriteToRecordMesg(
+                        FieldValue(
+                            DeveloperField(
+                                fieldDefinitionNumber = 0,
+                                fitBaseTypeId = 136,
+                                fieldName = "Température Corrigée",
+                                units = "°C"
+                            ),
+                            corrected.toDouble()
                         )
-                    }
-                }
+                    )
+                )
+            }
         }
         emitter.setCancellable { job.cancel() }
     }
+}
 
-    override fun startView(typeId: String, config: ViewConfig, emitter: ViewEmitter) {
+fun KarooSystemService.tempFlow(): Flow<Float> = callbackFlow {
+    val consumerId = addConsumer(OnStreamState.StartStreaming(DataType.Type.TEMPERATURE)) { event: OnStreamState ->
+        val raw = (event.state as? StreamState.Streaming)
+            ?.dataPoint
+            ?.values
+            ?.get(DataType.Field.SINGLE)
+            ?.toFloat()
+        if (raw != null) {
+            trySend(raw)
+        }
+    }
+    awaitClose { removeConsumer(consumerId) }
+}
+
+class CorrectedTempDataType(
+    private val karooSystem: KarooSystemService,
+    extension: String
+) : DataTypeImpl(extension, "corrected_temp") {
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
+        val glance = GlanceRemoteViews()
         val job = CoroutineScope(Dispatchers.Main).launch {
-            karooSystem.streamDataFlow(DataType.Type.TEMPERATURE)
-                .collect { state ->
-                    val rawTemp = (state as? StreamState.Streaming)?.dataPoint?.singleValue?.toFloat()
-                    val offset = PrefsManager.getOffset(applicationContext)
-                    val displayTemp = if (rawTemp != null) PrefsManager.addReading(rawTemp, offset) else null
-
-                    if (typeId == "corrected_temp") {
-                        renderNumericView(displayTemp, config, emitter)
-                    } else if (typeId == "temp_history_graph") {
-                        renderGraphView(displayTemp, config, emitter)
-                    }
-                }
+            renderView(context, null, config, glance, emitter)
+            karooSystem.tempFlow().collect { rawTemp ->
+                val offset = PrefsManager.getOffset(context)
+                val displayTemp = PrefsManager.addReading(rawTemp, offset)
+                renderView(context, displayTemp, config, glance, emitter)
+            }
         }
         emitter.setCancellable { job.cancel() }
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private suspend fun renderNumericView(temp: Float?, config: ViewConfig, emitter: ViewEmitter) {
-        val ctx = applicationContext
+    private suspend fun renderView(
+        ctx: Context,
+        temp: Float?,
+        config: ViewConfig,
+        glance: GlanceRemoteViews,
+        emitter: ViewEmitter
+    ) {
         val isNight = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
 
@@ -110,7 +139,7 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
 
         val formattedValue = if (temp != null) String.format(Locale.US, "%.1f°", temp) else "--.-°"
 
-        val remoteViews = GlanceRemoteViews().compose(ctx, config.viewSize) {
+        val result = glance.compose(ctx, DpSize.Unspecified) {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -137,20 +166,44 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
                     )
                 )
             }
-        }.remoteViews
+        }
+        emitter.updateView(result.remoteViews)
+    }
+}
 
-        emitter.updateView(remoteViews)
+class TempGraphDataType(
+    private val karooSystem: KarooSystemService,
+    extension: String
+) : DataTypeImpl(extension, "temp_history_graph") {
+
+    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+    override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
+        val glance = GlanceRemoteViews()
+        val job = CoroutineScope(Dispatchers.Main).launch {
+            renderGraph(context, null, config, glance, emitter)
+            karooSystem.tempFlow().collect { rawTemp ->
+                val offset = PrefsManager.getOffset(context)
+                val displayTemp = PrefsManager.addReading(rawTemp, offset)
+                renderGraph(context, displayTemp, config, glance, emitter)
+            }
+        }
+        emitter.setCancellable { job.cancel() }
     }
 
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private suspend fun renderGraphView(currentTemp: Float?, config: ViewConfig, emitter: ViewEmitter) {
-        val ctx = applicationContext
+    private suspend fun renderGraph(
+        ctx: Context,
+        currentTemp: Float?,
+        config: ViewConfig,
+        glance: GlanceRemoteViews,
+        emitter: ViewEmitter
+    ) {
         val isNight = (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
 
         val history = PrefsManager.tempHistory.toList()
-        val width = config.viewSize.width.value.toInt().coerceAtLeast(100)
-        val height = config.viewSize.height.value.toInt().coerceAtLeast(60)
+        val width = config.viewSize.first.coerceAtLeast(100)
+        val height = config.viewSize.second.coerceAtLeast(60)
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -195,15 +248,13 @@ class CustomExtension : KarooExtension("karoo_temp_offset", "1.0") {
             canvas.drawText("En attente de données...", 12f, height / 2f, textPaint)
         }
 
-        val remoteViews = GlanceRemoteViews().compose(ctx, config.viewSize) {
+        val result = glance.compose(ctx, DpSize.Unspecified) {
             Image(
                 provider = ImageProvider(bitmap),
                 contentDescription = "Graphique température",
                 modifier = GlanceModifier.fillMaxSize()
             )
-        }.remoteViews
-
-        emitter.updateView(remoteViews)
+        }
+        emitter.updateView(result.remoteViews)
     }
 }
-
