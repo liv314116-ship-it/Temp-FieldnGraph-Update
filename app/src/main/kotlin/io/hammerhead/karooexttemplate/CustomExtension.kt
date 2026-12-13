@@ -126,7 +126,7 @@ class CorrectedTempDataType(
         emitter.setCancellable { job.cancel() }
     }
 
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
+     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     private suspend fun renderView(
         ctx: Context,
         temp: Float?,
@@ -171,12 +171,30 @@ class CorrectedTempDataType(
                 cachedCanvas = Canvas(it)
             }
         val canvas = cachedCanvas ?: Canvas(bitmap).also { cachedCanvas = it }
-        bitmap.eraseColor(bgColor)
+        bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+
+        if (bgColor != android.graphics.Color.TRANSPARENT) {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = bgColor
+                style = Paint.Style.FILL
+            }
+            val verticalMargin = height * 0.10f
+            val cornerRadius = height * 0.12f
+            canvas.drawRoundRect(
+                0f,
+                verticalMargin,
+                width.toFloat(),
+                height - verticalMargin,
+                cornerRadius,
+                cornerRadius,
+                bgPaint
+            )
+        }
 
         textPaint.color = textColor
-        textPaint.textSize = height * 0.72f
+        textPaint.textSize = height * 0.68f
 
-        val maxTextWidth = width * 0.92f
+        val maxTextWidth = width * 0.94f
         val measured = textPaint.measureText(formattedValue)
         if (measured > maxTextWidth && measured > 0f) {
             textPaint.textSize *= (maxTextWidth / measured)
